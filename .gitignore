@@ -1,0 +1,18 @@
+ # Python backend
+backend/venv/
+backend/__pycache__/
+backend/*.pyc
+backend/chroma_db/
+backend/temp_uploads/
+backend/exports/
+backend/legalease.db
+backend/.env
+
+# Next.js frontend
+frontend/.next/
+frontend/node_modules/
+frontend/.env.local
+
+# General
+.DS_Store
+*.log
