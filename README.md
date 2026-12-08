@@ -20,7 +20,7 @@ cd backend
 uvicorn main:app --reload --port 8000
 ```
 
-A starter `backend/.env` file is included with a `GEMINI_API_KEY=your_gemini_api_key_here` placeholder. Replace it with your real Gemini API key from Google AI Studio whenever you want Gemini-powered analysis and chat.
+Copy `backend/.env.example` to `backend/.env` and add your Gemini API key from Google AI Studio whenever you want Gemini-powered analysis and chat. The application also supports OpenAI and Anthropic keys in the same file.
 
 ### 2. Start the Frontend (Next.js on port 3000)
 

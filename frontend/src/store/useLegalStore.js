@@ -53,6 +53,9 @@ export const useLegalStore = create((set, get) => ({
       activeDocId: null,
       activeDocument: null,
       chatMessages: [],
+      isLoadingDoc: false,
+      isAnalyzing: false,
+      isChatting: false,
       showUploadView: true,
       highlightedPage: null,
       highlightedSnippet: "",
@@ -91,8 +94,12 @@ export const useLegalStore = create((set, get) => ({
   selectDocument: async (docId) => {
     set({
       activeDocId: docId,
+      activeDocument: null,
+      chatMessages: [],
       showUploadView: false,
       isLoadingDoc: true,
+      isAnalyzing: false,
+      isChatting: false,
       highlightedPage: null,
       highlightedSnippet: "",
     });
@@ -101,6 +108,7 @@ export const useLegalStore = create((set, get) => ({
         apiGetDocument(docId),
         apiGetChatHistory(docId),
       ]);
+      if (get().activeDocId !== docId) return;
       set({
         activeDocument: detail,
         chatMessages: chatRes?.messages || [],
@@ -108,8 +116,16 @@ export const useLegalStore = create((set, get) => ({
         activeTab: detail?.analysis ? "overview" : "document",
       });
     } catch (error) {
-      set({ isLoadingDoc: false });
-      toast.error(extractApiError(error, "Failed to load document."));
+      if (get().activeDocId === docId) {
+        set({
+          activeDocId: null,
+          activeDocument: null,
+          chatMessages: [],
+          isLoadingDoc: false,
+          showUploadView: true,
+        });
+        toast.error(extractApiError(error, "Failed to load document."));
+      }
     }
   },
 
@@ -150,13 +166,13 @@ export const useLegalStore = create((set, get) => ({
   },
 
   runAnalysis: async (docId, forceReanalyze = false) => {
-    if (!docId) return;
+    if (!docId || get().activeDocId !== docId) return;
     set({ isAnalyzing: true });
     try {
       const analysis = await apiAnalyzeDocument(docId, forceReanalyze);
       set((state) => ({
-        isAnalyzing: false,
-        activeTab: "overview",
+        isAnalyzing: state.activeDocId === docId ? false : state.isAnalyzing,
+        ...(state.activeDocId === docId ? { activeTab: "overview" } : {}),
         activeDocument:
           state.activeDocument?.id === docId
             ? {
@@ -184,14 +200,16 @@ export const useLegalStore = create((set, get) => ({
       }));
       toast.success("Legal analysis complete.");
     } catch (error) {
-      set({ isAnalyzing: false });
+      if (get().activeDocId === docId) {
+        set({ isAnalyzing: false });
+      }
       toast.error(extractApiError(error, "Analysis failed."));
     }
   },
 
   sendQuestion: async (docId, question) => {
     const clean = question.trim();
-    if (!docId || !clean) return;
+    if (!docId || !clean || get().activeDocId !== docId) return;
 
     const optimisticUserMsg = {
       id: `temp-${Date.now()}`,
@@ -211,23 +229,36 @@ export const useLegalStore = create((set, get) => ({
     try {
       const assistantMsg = await apiSendChatMessage(docId, clean);
       set((state) => ({
-        isChatting: false,
-        chatMessages: [...state.chatMessages, assistantMsg],
+        ...(state.activeDocId === docId
+          ? {
+              isChatting: false,
+              chatMessages: [...state.chatMessages, assistantMsg],
+            }
+          : {}),
       }));
     } catch (error) {
-      set({ isChatting: false });
-      toast.error(extractApiError(error, "Failed to get answer."));
+      if (get().activeDocId === docId) {
+        set((state) => ({
+          isChatting: false,
+          chatMessages: state.chatMessages.filter((message) => message.id !== optimisticUserMsg.id),
+        }));
+        toast.error(extractApiError(error, "Failed to get answer."));
+      }
     }
   },
 
   clearChat: async (docId) => {
-    if (!docId) return;
+    if (!docId || get().activeDocId !== docId || get().isChatting) return;
     try {
       await apiClearChatHistory(docId);
-      set({ chatMessages: [] });
-      toast.success("Conversation cleared.");
+      if (get().activeDocId === docId) {
+        set({ chatMessages: [] });
+        toast.success("Conversation cleared.");
+      }
     } catch (error) {
-      toast.error(extractApiError(error, "Could not clear chat."));
+      if (get().activeDocId === docId) {
+        toast.error(extractApiError(error, "Could not clear chat."));
+      }
     }
   },
 
@@ -242,6 +273,9 @@ export const useLegalStore = create((set, get) => ({
               activeDocId: null,
               activeDocument: null,
               chatMessages: [],
+              isLoadingDoc: false,
+              isAnalyzing: false,
+              isChatting: false,
               showUploadView: true,
             }
           : {}),

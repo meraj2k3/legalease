@@ -41,18 +41,22 @@ async def upload_document(
             detail=f"Unsupported file type '.{ext}'. Allowed formats: PDF, DOCX, TXT, MD.",
         )
 
-    content = await file.read()
+    content = await file.read(MAX_FILE_SIZE_BYTES + 1)
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     if len(content) > MAX_FILE_SIZE_BYTES:
         raise HTTPException(status_code=413, detail="File exceeds 25 MB maximum size limit.")
 
     doc_id = uuid.uuid4().hex[:16]
-    safe_name = Path(file.filename).name
+    safe_name = "".join(
+        char for char in Path(file.filename.replace("\\", "/")).name if char.isprintable()
+    ).strip()[:255]
+    if not safe_name:
+        safe_name = f"uploaded_document.{ext}"
     saved_path = UPLOAD_DIR / f"{doc_id}_{safe_name}"
-    saved_path.write_bytes(content)
 
     try:
+        saved_path.write_bytes(content)
         extracted = extract_document(saved_path, ext)
     except ValueError as exc:
         saved_path.unlink(missing_ok=True)
@@ -61,25 +65,31 @@ async def upload_document(
         saved_path.unlink(missing_ok=True)
         raise HTTPException(status_code=500, detail=f"Failed to extract document text: {exc}") from exc
 
-    pages_payload = [PageContent(page=p.page, text=p.text).model_dump() for p in extracted.pages]
-    chunks = chunk_pages(doc_id, extracted.pages)
-    chunks_indexed = index_document_chunks(doc_id, chunks)
+    try:
+        pages_payload = [PageContent(page=p.page, text=p.text).model_dump() for p in extracted.pages]
+        chunks = chunk_pages(doc_id, extracted.pages)
+        chunks_indexed = index_document_chunks(doc_id, chunks)
 
-    record = DocumentRecord(
-        id=doc_id,
-        filename=safe_name,
-        file_type=ext.upper(),
-        file_size=len(content),
-        page_count=extracted.page_count,
-        word_count=extracted.word_count,
-        char_count=extracted.char_count,
-        status="indexed",
-        raw_text=extracted.raw_text,
-        pages_json=json.dumps(pages_payload),
-    )
-    db.add(record)
-    db.commit()
-    db.refresh(record)
+        record = DocumentRecord(
+            id=doc_id,
+            filename=safe_name,
+            file_type=ext.upper(),
+            file_size=len(content),
+            page_count=extracted.page_count,
+            word_count=extracted.word_count,
+            char_count=extracted.char_count,
+            status="indexed",
+            raw_text=extracted.raw_text,
+            pages_json=json.dumps(pages_payload),
+        )
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+    except Exception as exc:
+        db.rollback()
+        delete_document_index(doc_id)
+        saved_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail="Failed to index or store uploaded document.") from exc
 
     return UploadResponse(
         document=to_summary(record),
@@ -101,24 +111,29 @@ def load_sample_document(
     doc_id = uuid.uuid4().hex[:16]
     pages = [ExtractedPage(page=1, text=raw_text.strip())]
     pages_payload = [{"page": 1, "text": raw_text.strip()}]
-    chunks = chunk_pages(doc_id, pages)
-    chunks_indexed = index_document_chunks(doc_id, chunks)
+    try:
+        chunks = chunk_pages(doc_id, pages)
+        chunks_indexed = index_document_chunks(doc_id, chunks)
 
-    record = DocumentRecord(
-        id=doc_id,
-        filename=filename,
-        file_type="TXT",
-        file_size=len(raw_text.encode("utf-8")),
-        page_count=1,
-        word_count=len(raw_text.split()),
-        char_count=len(raw_text),
-        status="indexed",
-        raw_text=raw_text.strip(),
-        pages_json=json.dumps(pages_payload),
-    )
-    db.add(record)
-    db.commit()
-    db.refresh(record)
+        record = DocumentRecord(
+            id=doc_id,
+            filename=filename,
+            file_type="TXT",
+            file_size=len(raw_text.encode("utf-8")),
+            page_count=1,
+            word_count=len(raw_text.split()),
+            char_count=len(raw_text),
+            status="indexed",
+            raw_text=raw_text.strip(),
+            pages_json=json.dumps(pages_payload),
+        )
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+    except Exception as exc:
+        db.rollback()
+        delete_document_index(doc_id)
+        raise HTTPException(status_code=500, detail="Failed to index or store sample document.") from exc
 
     return UploadResponse(
         document=to_summary(record),

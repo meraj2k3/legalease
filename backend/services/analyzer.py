@@ -654,7 +654,7 @@ def _analyze_locally(
         f"This {doc_type} contains {len(clauses)} major legal clause categories across {len(pages)} page(s), "
         f"with an overall risk score of {overall_score}/100 ({overall_level.upper()}). "
         f"{high_count} high/critical risk flag(s) and {len(missing)} potentially missing standard protection(s) were identified. "
-        "Review flagged clauses below and configure an OpenAI or Anthropic key in Settings for deeper LLM-backed redline drafting."
+        "Review flagged clauses below and configure a supported AI provider in Settings for deeper LLM-backed analysis."
     )
 
     recommendations = [rf.mitigation for rf in risk_flags[:4]]
@@ -698,25 +698,25 @@ def analyze_document(
     if provider == "gemini":
         try:
             return _analyze_with_gemini(document_id, filename, pages, focus)
-        except Exception as exc:
+        except Exception:
             fallback = _analyze_locally(document_id, filename, pages)
-            fallback.recommendations.insert(0, f"Gemini request fell back to Local Engine ({exc}).")
+            fallback.recommendations.insert(0, "Gemini analysis was unavailable; the Local Legal Engine was used.")
             return fallback
 
     if provider == "openai":
         try:
             return _analyze_with_openai(document_id, filename, pages, focus)
-        except Exception as exc:
+        except Exception:
             fallback = _analyze_locally(document_id, filename, pages)
-            fallback.recommendations.insert(0, f"OpenAI request fell back to Local Engine ({exc}).")
+            fallback.recommendations.insert(0, "OpenAI analysis was unavailable; the Local Legal Engine was used.")
             return fallback
 
     if provider == "anthropic":
         try:
             return _analyze_with_anthropic(document_id, filename, pages, focus)
-        except Exception as exc:
+        except Exception:
             fallback = _analyze_locally(document_id, filename, pages)
-            fallback.recommendations.insert(0, f"Anthropic request fell back to Local Engine ({exc}).")
+            fallback.recommendations.insert(0, "Anthropic analysis was unavailable; the Local Legal Engine was used.")
             return fallback
 
     return _analyze_locally(document_id, filename, pages)

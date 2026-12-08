@@ -163,7 +163,7 @@ def _answer_locally(question: str, chunks: list[dict[str, Any]]) -> str:
     return (
         "Based on the most relevant sections retrieved from the document:\n\n"
         + "\n".join(bullets)
-        + "\n\n*Running in Local Retrieval Mode. Connect an OpenAI or Anthropic key in Settings for conversational legal synthesis.*"
+        + "\n\n*Running in Local Retrieval Mode. Connect a supported AI provider in Settings for conversational legal synthesis.*"
     )
 
 

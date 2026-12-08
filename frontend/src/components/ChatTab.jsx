@@ -114,6 +114,7 @@ export function ChatTab({ documentId }) {
             variant="ghost"
             size="xs"
             onClick={() => clearChat(documentId)}
+            disabled={isChatting}
             className="gap-1.5 text-muted-foreground"
           >
             <Eraser className="size-3.5" />

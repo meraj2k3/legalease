@@ -142,16 +142,8 @@ export function AnalysisWorkspace() {
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
-          const handleTabChange = (tabId) => {
-    setActiveTab(tabId);
-    const mainEl = document.getElementById("legalease-main-scroll");
-    if (mainEl) {
-      mainEl.scrollTop = 0;
-    }
-    window.scrollTo({ top: 0 });
-  };
 
-  return (
+          return (
             <button
               key={tab.id}
               type="button"

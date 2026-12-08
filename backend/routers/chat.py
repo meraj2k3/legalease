@@ -81,19 +81,28 @@ def chat_with_document(
     db.add(user_msg)
     db.commit()
 
-    answer_text, citations, mode = answer_question(doc_id, question, history=history)
+    try:
+        answer_text, citations, mode = answer_question(doc_id, question, history=history)
 
-    assistant_msg = ChatMessageRecord(
-        id=uuid.uuid4().hex[:16],
-        document_id=doc_id,
-        role="assistant",
-        content=answer_text,
-        citations_json=json.dumps([c.model_dump() for c in citations]),
-        mode=mode,
-    )
-    db.add(assistant_msg)
-    db.commit()
-    db.refresh(assistant_msg)
+        assistant_msg = ChatMessageRecord(
+            id=uuid.uuid4().hex[:16],
+            document_id=doc_id,
+            role="assistant",
+            content=answer_text,
+            citations_json=json.dumps([c.model_dump() for c in citations]),
+            mode=mode,
+        )
+        db.add(assistant_msg)
+        db.commit()
+        db.refresh(assistant_msg)
+    except Exception as exc:
+        db.rollback()
+        db.query(ChatMessageRecord).filter(ChatMessageRecord.id == user_msg.id).delete()
+        db.commit()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to generate an answer for this document.",
+        ) from exc
 
     return _to_chat_response(assistant_msg)
 
